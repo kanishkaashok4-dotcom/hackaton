@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Organiser Dashboard — Paintopia</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <span class="hero-eyebrow">Exhibition Management</span>
+          <h1>Organiser Dashboard</h1>
+          <p id="org-status-line">Create physical exhibitions, publish verified listings, and review artist applications.</p>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="my-exh-tab" type="button">My Exhibitions</button>
+        <button class="tab-btn" data-tab="create-exh-tab" type="button">+ Create Physical Exhibition</button>
+      </div>
+
+      <div id="my-exh-tab">
+        <div class="grid grid-2" id="org-exhibitions-grid">
+          <p>Loading your exhibitions...</p>
+        </div>
+      </div>
+
+      <div id="create-exh-tab" style="display:none;">
+        <div class="form-card" style="max-width:860px;margin:0;">
+          <h2>Create Physical Exhibition</h2>
+          <p>New exhibitions are submitted for administrator verification before they can be published.</p>
+          <div id="create-exh-alert"></div>
+
+          <form id="create-exh-form" enctype="multipart/form-data">
+            <div class="form-grid">
+              <div class="form-group full">
+                <label for="exh-title">Exhibition Name *</label>
+                <input type="text" id="exh-title" name="title" required placeholder="e.g. Autumn Palette Open Call" />
+              </div>
+
+              <div class="form-group">
+                <label for="exh-venue">Venue Name *</label>
+                <input type="text" id="exh-venue" name="venue_name" required placeholder="e.g. Courtyard Art Gallery" />
+              </div>
+
+              <div class="form-group">
+                <label for="exh-city">City *</label>
+                <input type="text" id="exh-city" name="city" required placeholder="e.g. Bengaluru" />
+              </div>
+
+              <div class="form-group full">
+                <label for="exh-address">Full Street Address *</label>
+                <input type="text" id="exh-address" name="address" required placeholder="123 MG Road..." />
+              </div>
+
+              <div class="form-group full">
+                <label>Pin Exact Venue Location on Map (Click on map to set coordinates) *</label>
+                <div id="venue-picker-map" class="map-box" style="height:280px;"></div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-top:0.5rem;">
+                  <input type="number" step="any" id="exh-lat" name="latitude" placeholder="Latitude *" required />
+                  <input type="number" step="any" id="exh-lng" name="longitude" placeholder="Longitude *" required />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="exh-start">Start Date *</label>
+                <input type="date" id="exh-start" name="start_date" required />
+              </div>
+
+              <div class="form-group">
+                <label for="exh-end">End Date *</label>
+                <input type="date" id="exh-end" name="end_date" required />
+              </div>
+
+              <div class="form-group">
+                <label for="exh-time">Opening Time *</label>
+                <input type="text" id="exh-time" name="opening_time" required placeholder="e.g. 10:00 AM - 7:00 PM" />
+              </div>
+
+              <div class="form-group">
+                <label for="exh-deadline">Application Deadline *</label>
+                <input type="date" id="exh-deadline" name="application_deadline" required />
+              </div>
+
+              <div class="form-group">
+                <label for="exh-max">Maximum Participants *</label>
+                <input type="number" id="exh-max" name="max_participants" min="1" value="30" required />
+              </div>
+
+              <div class="form-group">
+                <label for="exh-categories">Accepted Painting Categories *</label>
+                <input type="text" id="exh-categories" name="categories" required placeholder="e.g. Oil Painting, Watercolor, Abstract" />
+              </div>
+
+              <div class="form-group full">
+                <label for="exh-desc">Exhibition Description *</label>
+                <textarea id="exh-desc" name="description" required></textarea>
+              </div>
+
+              <div class="form-group full">
+                <label for="exh-req">Participation Requirements</label>
+                <textarea id="exh-req" name="requirements" placeholder="Framing rules, max canvas dimensions, hanging hardware..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="exh-poster">Exhibition Poster Image</label>
+                <input type="file" id="exh-poster" name="poster" accept="image/*" />
+              </div>
+
+              <div class="form-group">
+                <label for="exh-venues">Venue Images (up to 6)</label>
+                <input type="file" id="exh-venues" name="venue_images" accept="image/*" multiple />
+              </div>
+            </div>
+
+            <button type="submit" id="create-exh-btn" class="btn btn-primary" style="width:100%;">Submit Exhibition for Verification</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Review Applications Modal -->
+  <div class="modal-backdrop" id="apps-modal">
+    <div class="modal" style="max-width:860px;">
+      <button class="modal-close" type="button" id="close-apps-modal">&times;</button>
+      <h2 id="apps-modal-title">Exhibition Applications</h2>
+      <div id="apps-modal-body"></div>
+    </div>
+  </div>
+
+  <div id="site-footer"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      if (!user || user.role !== 'organiser') {
+        window.location.href = '/login.html';
+        return;
+      }
+
+      const { api, escapeHtml, formatDate, showToast, statusBadgeClass } = Paintopia;
+
+      document.getElementById('org-status-line').innerHTML = user.is_verified
+        ? `<span class="badge badge-sage">Verified Organiser</span> Create physical exhibitions and manage artist applications.`
+        : `<span class="badge badge-ochre">Organiser Verification Pending</span> An administrator will verify your account and exhibitions before publishing.`;
+
+      let pickerMapInitialized = false;
+      let pickerMap = null;
+      let pickerMarker = null;
+
+      function initPickerMap() {
+        if (pickerMapInitialized) {
+          setTimeout(() => pickerMap.invalidateSize(), 150);
+          return;
+        }
+        pickerMapInitialized = true;
+        pickerMap = L.map('venue-picker-map').setView([20.5937, 78.9629], 5);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors',
+        }).addTo(pickerMap);
+
+        pickerMap.on('click', (e) => {
+          const { lat, lng } = e.latlng;
+          document.getElementById('exh-lat').value = lat.toFixed(6);
+          document.getElementById('exh-lng').value = lng.toFixed(6);
+          if (pickerMarker) pickerMap.removeLayer(pickerMarker);
+          pickerMarker = L.marker([lat, lng]).addTo(pickerMap);
+        });
+      }
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const showCreate = btn.dataset.tab === 'create-exh-tab';
+          document.getElementById('my-exh-tab').style.display = showCreate ? 'none' : 'block';
+          document.getElementById('create-exh-tab').style.display = showCreate ? 'block' : 'none';
+          if (showCreate) initPickerMap();
+        });
+      });
+
+      const appsModal = document.getElementById('apps-modal');
+      document.getElementById('close-apps-modal').addEventListener('click', () => appsModal.classList.remove('open'));
+
+      async function openApplicationsModal(exhibitionId) {
+        appsModal.classList.add('open');
+        const body = document.getElementById('apps-modal-body');
+        body.innerHTML = '<p>Loading applications...</p>';
+        try {
+          const { exhibition, applications } = await api(`/api/applications/exhibition/${exhibitionId}`);
+          document.getElementById('apps-modal-title').textContent = `Applications — ${exhibition.title}`;
+
+          if (!applications.length) {
+            body.innerHTML = '<p>No artist applications received yet.</p>';
+            return;
+          }
+
+          body.innerHTML = applications
+            .map(
+              (a) => `
+                <div class="card" style="margin-bottom:1rem;">
+                  <div class="card-body">
+                    <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+                      ${a.artwork_image ? `<img src="${escapeHtml(a.artwork_image)}" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:10px;">` : ''}
+                      <div style="flex:1;min-width:220px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                          <h3 style="margin:0;">${escapeHtml(a.artwork_title)}</h3>
+                          <span class="badge ${statusBadgeClass(a.status)}">${escapeHtml(a.status)}</span>
+                        </div>
+                        <p class="card-meta">Artist: <a href="/artists.html?id=${a.artist_id}">${escapeHtml(a.artist_name)}</a> (${escapeHtml(a.artist_city)}) • ${escapeHtml(a.artwork_category)}</p>
+                        <p style="font-size:0.9rem;">${escapeHtml(a.statement || a.artwork_description || '')}</p>
+                        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+                          <input type="text" id="note-${a.id}" placeholder="Optional note to artist..." value="${escapeHtml(a.organiser_notes || '')}" style="max-width:240px;">
+                          <button class="btn btn-secondary btn-sm status-btn" data-id="${a.id}" data-status="Approved" type="button">Approve</button>
+                          <button class="btn btn-outline btn-sm status-btn" data-id="${a.id}" data-status="Shortlisted" type="button">Shortlist</button>
+                          <button class="btn btn-danger btn-sm status-btn" data-id="${a.id}" data-status="Rejected" type="button">Reject</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `
+            )
+            .join('');
+
+          body.querySelectorAll('.status-btn').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const appId = btn.dataset.id;
+              const status = btn.dataset.status;
+              const note = document.getElementById(`note-${appId}`).value;
+              try {
+                await api(`/api/applications/${appId}/status`, {
+                  method: 'PATCH',
+                  body: { status, organiser_notes: note },
+                });
+                showToast(`Application marked as ${status}. Artist notified.`);
+                openApplicationsModal(exhibitionId);
+                loadExhibitions();
+              } catch (err) {
+                showToast(err.message);
+              }
+            });
+          });
+        } catch (err) {
+          body.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      async function loadExhibitions() {
+        const grid = document.getElementById('org-exhibitions-grid');
+        try {
+          const { exhibitions } = await api('/api/exhibitions/my');
+          if (!exhibitions.length) {
+            grid.innerHTML = `
+              <div class="empty-state" style="grid-column:1/-1;">
+                <h3>No exhibitions created yet</h3>
+                <p>Switch to the "Create Physical Exhibition" tab to submit your first exhibition.</p>
+              </div>
+            `;
+            return;
+          }
+
+          grid.innerHTML = exhibitions
+            .map((e) => `
+              <article class="card">
+                ${e.poster_url ? `<img class="card-media" src="${escapeHtml(e.poster_url)}" alt="${escapeHtml(e.title)}">` : ''}
+                <div class="card-body">
+                  <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+                    <span class="badge ${statusBadgeClass(e.status)}">${escapeHtml(e.status.replace('_', ' '))}</span>
+                    ${e.is_verified ? '<span class="badge badge-sage">Admin Verified</span>' : '<span class="badge badge-ochre">Awaiting Admin Verification</span>'}
+                    ${e.is_published ? '<span class="badge badge-accent">Published</span>' : ''}
+                  </div>
+                  <div class="card-title">${escapeHtml(e.title)}</div>
+                  <div class="card-meta">${escapeHtml(e.venue_name)}, ${escapeHtml(e.city)} • ${formatDate(e.start_date)} – ${formatDate(e.end_date)}</div>
+                  <p style="font-size:0.88rem;">Applications: <strong>${e.total_applications}</strong> total (${e.pending_applications} pending, ${e.approved_applications} approved / ${e.max_participants} max)</p>
+                  <div class="card-footer">
+                    <button class="btn btn-primary btn-sm view-apps-btn" data-id="${e.id}" type="button">Review Applications</button>
+                    ${
+                      e.is_verified
+                        ? `<button class="btn btn-outline btn-sm toggle-pub-btn" data-id="${e.id}" data-pub="${e.is_published ? '0' : '1'}" type="button">${e.is_published ? 'Unpublish' : 'Publish'}</button>`
+                        : `<span style="font-size:0.8rem;color:var(--ink-muted);">Publish unlocks after admin verification</span>`
+                    }
+                  </div>
+                </div>
+              </article>
+            `)
+            .join('');
+
+          grid.querySelectorAll('.view-apps-btn').forEach((btn) => {
+            btn.addEventListener('click', () => openApplicationsModal(btn.dataset.id));
+          });
+
+          grid.querySelectorAll('.toggle-pub-btn').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              try {
+                await api(`/api/exhibitions/${btn.dataset.id}/publish`, {
+                  method: 'PATCH',
+                  body: { publish: btn.dataset.pub === '1' },
+                });
+                showToast('Exhibition publish status updated.');
+                loadExhibitions();
+              } catch (err) {
+                showToast(err.message);
+              }
+            });
+          });
+        } catch (err) {
+          grid.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      document.getElementById('create-exh-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const alertEl = document.getElementById('create-exh-alert');
+        const btn = document.getElementById('create-exh-btn');
+        alertEl.innerHTML = '';
+        btn.disabled = true;
+        btn.textContent = 'Submitting...';
+
+        const fd = new FormData(e.target);
+        try {
+          await api('/api/exhibitions', { method: 'POST', body: fd });
+          showToast('Exhibition created and sent for admin verification!');
+          e.target.reset();
+          document.querySelector('[data-tab="my-exh-tab"]').click();
+          loadExhibitions();
+        } catch (err) {
+          alertEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Submit Exhibition for Verification';
+        }
+      });
+
+      loadExhibitions();
+    })();
+  </script>
+</body>
+</html>

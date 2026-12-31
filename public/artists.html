@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artist Profiles — Paintopia</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container" id="artists-container">
+      <div class="section-header">
+        <div>
+          <span class="hero-eyebrow">Independent Creators</span>
+          <h1>Artist Profiles</h1>
+          <p>Discover emerging painters, explore their styles, and view their approved works.</p>
+        </div>
+      </div>
+
+      <form id="artist-filter-form" class="filter-bar">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="a-search">Search Name or Bio</label>
+          <input type="text" id="a-search" placeholder="Search artist..." />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="a-city">City</label>
+          <input type="text" id="a-city" placeholder="Filter by city..." />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="a-style">Art Style</label>
+          <input type="text" id="a-style" placeholder="e.g. Oil, Watercolor..." />
+        </div>
+        <button type="submit" class="btn btn-primary">Search</button>
+      </form>
+
+      <div class="grid grid-3" id="artists-grid">
+        <p>Loading artists...</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+
+      const { api, escapeHtml } = Paintopia;
+      const params = new URLSearchParams(window.location.search);
+      const artistId = params.get('id');
+      const container = document.getElementById('artists-container');
+
+      if (artistId) {
+        try {
+          const { artist, artworks } = await api(`/api/artists/${artistId}`);
+          container.innerHTML = `
+            <a href="/artists.html" class="btn btn-outline btn-sm" style="margin-bottom:1.25rem;">&larr; All Artists</a>
+            <div class="hero-panel" style="display:flex;gap:1.75rem;align-items:center;flex-wrap:wrap;margin-bottom:2rem;">
+              ${
+                artist.profile_picture_url
+                  ? `<img src="${escapeHtml(artist.profile_picture_url)}" alt="${escapeHtml(artist.name)}" style="width:120px;height:120px;border-radius:50%;object-fit:cover;">`
+                  : `<div style="width:120px;height:120px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:2.5rem;font-family:'Playfair Display',serif;">${escapeHtml(artist.name[0])}</div>`
+              }
+              <div style="flex:1;min-width:240px;">
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.4rem;">
+                  ${artist.is_artist_of_month ? '<span class="badge badge-ochre">Artist of the Month</span>' : ''}
+                  ${artist.is_featured ? '<span class="badge badge-sage">Featured Artist</span>' : ''}
+                </div>
+                <h1 style="margin-bottom:0.25rem;">${escapeHtml(artist.name)}</h1>
+                <p class="card-meta">${escapeHtml(artist.city)} (${escapeHtml(artist.location)})${artist.art_style ? ' • ' + escapeHtml(artist.art_style) : ''}${artist.experience ? ' • ' + escapeHtml(artist.experience) : ''}</p>
+                <p style="margin-bottom:0;">${escapeHtml(artist.biography || 'Independent painter on Paintopia.')}</p>
+              </div>
+            </div>
+
+            <h2>Approved Artworks (${artworks.length})</h2>
+            <div class="grid grid-3">
+              ${
+                artworks.length
+                  ? artworks
+                      .map((art) => `
+                        <article class="card">
+                          ${art.primary_image ? `<img class="card-media" src="${escapeHtml(art.primary_image)}" alt="${escapeHtml(art.title)}">` : ''}
+                          <div class="card-body">
+                            <span class="badge badge-accent" style="align-self:flex-start;margin-bottom:0.4rem;">${escapeHtml(art.category)}</span>
+                            <div class="card-title">${escapeHtml(art.title)}</div>
+                            <p style="font-size:0.9rem;">${escapeHtml(art.description.slice(0, 110))}...</p>
+                            <div class="card-footer">
+                              <a href="/gallery.html?artwork=${art.id}" class="btn btn-outline btn-sm">Inspect</a>
+                            </div>
+                          </div>
+                        </article>
+                      `)
+                      .join('')
+                  : `<div class="empty-state" style="grid-column:1/-1;"><p>No approved artworks published by this artist yet.</p></div>`
+              }
+            </div>
+          `;
+        } catch (err) {
+          container.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+        return;
+      }
+
+      async function loadArtists() {
+        const q = new URLSearchParams();
+        const search = document.getElementById('a-search').value.trim();
+        const city = document.getElementById('a-city').value.trim();
+        const style = document.getElementById('a-style').value.trim();
+        if (search) q.set('search', search);
+        if (city) q.set('city', city);
+        if (style) q.set('style', style);
+
+        const grid = document.getElementById('artists-grid');
+        try {
+          const { artists } = await api('/api/artists?' + q.toString());
+          if (!artists.length) {
+            grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>No artists found matching your criteria.</p></div>`;
+            return;
+          }
+          grid.innerHTML = artists
+            .map((a) => `
+              <article class="card">
+                <div class="card-body">
+                  <div style="display:flex;gap:1rem;align-items:center;margin-bottom:0.75rem;">
+                    ${
+                      a.profile_picture_url
+                        ? `<img src="${escapeHtml(a.profile_picture_url)}" alt="${escapeHtml(a.name)}" style="width:64px;height:64px;border-radius:50%;object-fit:cover;">`
+                        : `<div style="width:64px;height:64px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:1.5rem;font-family:'Playfair Display',serif;">${escapeHtml(a.name[0])}</div>`
+                    }
+                    <div>
+                      <div class="card-title" style="margin-bottom:0.15rem;">${escapeHtml(a.name)}</div>
+                      <div class="card-meta" style="margin-bottom:0;">${escapeHtml(a.city)}${a.art_style ? ' • ' + escapeHtml(a.art_style) : ''}</div>
+                    </div>
+                  </div>
+                  <p style="font-size:0.9rem;">${escapeHtml((a.biography || 'Independent painter.').slice(0, 120))}</p>
+                  <div class="card-footer">
+                    <span class="badge">${a.artwork_count || 0} artworks</span>
+                    <a href="/artists.html?id=${a.id}" class="btn btn-primary btn-sm">Explore Profile</a>
+                  </div>
+                </div>
+              </article>
+            `)
+            .join('');
+        } catch (err) {
+          grid.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      document.getElementById('artist-filter-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadArtists();
+      });
+
+      loadArtists();
+    })();
+  </script>
+</body>
+</html>

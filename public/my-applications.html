@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Applications — Paintopia</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <span class="hero-eyebrow">Application Tracking</span>
+          <h1>My Exhibition Applications</h1>
+          <p>Track status updates (Pending, Shortlisted, Approved, Rejected) and notifications from organisers.</p>
+        </div>
+        <a href="/discover-exhibitions.html" class="btn btn-primary">Discover More Exhibitions</a>
+      </div>
+
+      <div class="hero-panel" style="margin-bottom:2rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;flex-wrap:wrap;gap:0.5rem;">
+          <h3 style="margin:0;">Recent Notifications</h3>
+          <button id="mark-read-btn" class="btn btn-outline btn-sm" type="button">Mark All Read</button>
+        </div>
+        <div id="notifications-list"><p>Loading notifications...</p></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Exhibition</th>
+              <th>Venue &amp; City</th>
+              <th>Submitted Painting</th>
+              <th>Status</th>
+              <th>Organiser Notes</th>
+              <th>Applied On</th>
+            </tr>
+          </thead>
+          <tbody id="applications-tbody">
+            <tr><td colspan="6">Loading applications...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      if (!user || user.role !== 'artist') {
+        window.location.href = '/login.html';
+        return;
+      }
+
+      const { api, escapeHtml, formatDate, statusBadgeClass, showToast } = Paintopia;
+
+      async function loadData() {
+        try {
+          const [{ applications }, { notifications }] = await Promise.all([
+            api('/api/applications/my'),
+            api('/api/applications/notifications'),
+          ]);
+
+          const notifList = document.getElementById('notifications-list');
+          if (!notifications.length) {
+            notifList.innerHTML = '<p style="margin:0;">No notifications yet.</p>';
+          } else {
+            notifList.innerHTML = notifications
+              .slice(0, 6)
+              .map(
+                (n) => `
+                  <div style="padding:0.65rem 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:1rem;">
+                    <div>
+                      <strong>${escapeHtml(n.title)}</strong>
+                      ${!n.is_read ? '<span class="badge badge-accent" style="margin-left:0.4rem;">New</span>' : ''}
+                      <div style="font-size:0.88rem;color:var(--ink-muted);">${escapeHtml(n.message)}</div>
+                    </div>
+                    <small style="color:var(--ink-muted);white-space:nowrap;">${formatDate(n.created_at)}</small>
+                  </div>
+                `
+              )
+              .join('');
+          }
+
+          const tbody = document.getElementById('applications-tbody');
+          if (!applications.length) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;">You haven't applied to any exhibitions yet. <a href="/discover-exhibitions.html">Browse exhibitions</a>.</td></tr>`;
+            return;
+          }
+
+          tbody.innerHTML = applications
+            .map(
+              (a) => `
+                <tr>
+                  <td><a href="/exhibition-details.html?id=${a.exhibition_id}"><strong>${escapeHtml(a.exhibition_title)}</strong></a></td>
+                  <td>${escapeHtml(a.venue_name)}, ${escapeHtml(a.exhibition_city)}</td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:0.6rem;">
+                      ${a.artwork_image ? `<img src="${escapeHtml(a.artwork_image)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;">` : ''}
+                      <span>${escapeHtml(a.artwork_title)}</span>
+                    </div>
+                  </td>
+                  <td><span class="badge ${statusBadgeClass(a.status)}">${escapeHtml(a.status)}</span></td>
+                  <td>${escapeHtml(a.organiser_notes || '—')}</td>
+                  <td>${formatDate(a.created_at)}</td>
+                </tr>
+              `
+            )
+            .join('');
+        } catch (err) {
+          showToast(err.message);
+        }
+      }
+
+      document.getElementById('mark-read-btn').addEventListener('click', async () => {
+        try {
+          await api('/api/applications/notifications/read-all', { method: 'PATCH' });
+          showToast('Notifications marked as read.');
+          loadData();
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+
+      loadData();
+    })();
+  </script>
+</body>
+</html>

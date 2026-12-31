@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artist Dashboard — Paintopia</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <span class="hero-eyebrow">Artist Workspace</span>
+          <h1>Artist Dashboard</h1>
+          <p id="welcome-line">Manage your profile and submitted paintings.</p>
+        </div>
+        <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+          <a href="/upload-artwork.html" class="btn btn-primary">+ Upload Artwork</a>
+          <a href="/discover-exhibitions.html" class="btn btn-secondary">Find Exhibitions</a>
+          <a href="/my-applications.html" class="btn btn-outline">My Applications</a>
+        </div>
+      </div>
+
+      <div class="stats-grid" id="artist-stats"></div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="artworks-tab" type="button">My Paintings</button>
+        <button class="tab-btn" data-tab="profile-tab" type="button">Edit Artist Profile</button>
+      </div>
+
+      <div id="artworks-tab">
+        <div class="grid grid-3" id="my-artworks-grid">
+          <p>Loading your paintings...</p>
+        </div>
+      </div>
+
+      <div id="profile-tab" style="display:none;">
+        <div class="form-card" style="margin:0;max-width:760px;">
+          <h2>Edit Artist Profile</h2>
+          <div id="profile-alert"></div>
+          <form id="profile-form" enctype="multipart/form-data">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="p-name">Full Name</label>
+                <input type="text" id="p-name" name="name" required />
+              </div>
+              <div class="form-group">
+                <label for="p-city">City</label>
+                <input type="text" id="p-city" name="city" required />
+              </div>
+              <div class="form-group full">
+                <label for="p-location">Location / Studio Area</label>
+                <input type="text" id="p-location" name="location" required />
+              </div>
+              <div class="form-group">
+                <label for="p-style">Art Style</label>
+                <input type="text" id="p-style" name="art_style" placeholder="e.g. Contemporary Oil" />
+              </div>
+              <div class="form-group">
+                <label for="p-exp">Experience</label>
+                <input type="text" id="p-exp" name="experience" placeholder="e.g. 4 years" />
+              </div>
+              <div class="form-group full">
+                <label for="p-bio">Biography</label>
+                <textarea id="p-bio" name="biography"></textarea>
+              </div>
+              <div class="form-group full">
+                <label for="p-pic">Profile Picture (optional)</label>
+                <input type="file" id="p-pic" name="profile_picture" accept="image/*" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Save Profile</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Edit Artwork Modal -->
+  <div class="modal-backdrop" id="edit-artwork-modal">
+    <div class="modal">
+      <button class="modal-close" type="button" id="close-edit-art">&times;</button>
+      <h2>Edit Artwork</h2>
+      <div id="edit-art-alert"></div>
+      <form id="edit-artwork-form" enctype="multipart/form-data">
+        <input type="hidden" id="edit-art-id" />
+        <div class="form-group">
+          <label for="edit-title">Title</label>
+          <input type="text" id="edit-title" required />
+        </div>
+        <div class="form-group">
+          <label for="edit-category">Category</label>
+          <select id="edit-category" required></select>
+        </div>
+        <div class="form-group">
+          <label for="edit-date">Creation Date</label>
+          <input type="date" id="edit-date" />
+        </div>
+        <div class="form-group">
+          <label for="edit-desc">Description</label>
+          <textarea id="edit-desc" required></textarea>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label><input type="checkbox" id="edit-exhibition" /> Available for Exhibition</label>
+          </div>
+          <div class="form-group">
+            <label><input type="checkbox" id="edit-sale" /> Available for Sale</label>
+          </div>
+        </div>
+        <div class="form-group" id="edit-price-group" style="display:none;">
+          <label for="edit-price">Price (USD)</label>
+          <input type="number" id="edit-price" min="0" step="0.01" />
+        </div>
+        <div class="form-group">
+          <label for="edit-images">Add More Images (optional)</label>
+          <input type="file" id="edit-images" accept="image/*" multiple />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Update Artwork</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="site-footer"></div>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      if (!user || user.role !== 'artist') {
+        window.location.href = '/login.html';
+        return;
+      }
+
+      const { api, escapeHtml, formatDate, showToast, statusBadgeClass } = Paintopia;
+      Paintopia.populateCategorySelect(document.getElementById('edit-category'), false);
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('artworks-tab').style.display = btn.dataset.tab === 'artworks-tab' ? 'block' : 'none';
+          document.getElementById('profile-tab').style.display = btn.dataset.tab === 'profile-tab' ? 'block' : 'none';
+        });
+      });
+
+      // Populate profile form
+      document.getElementById('p-name').value = user.name || '';
+      document.getElementById('p-city').value = user.city || '';
+      document.getElementById('p-location').value = user.location || '';
+      document.getElementById('p-style').value = user.profile?.art_style || '';
+      document.getElementById('p-exp').value = user.profile?.experience || '';
+      document.getElementById('p-bio').value = user.profile?.biography || '';
+
+      document.getElementById('profile-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const alertEl = document.getElementById('profile-alert');
+        alertEl.innerHTML = '';
+        const fd = new FormData(e.target);
+        try {
+          await api('/api/artists/profile', { method: 'PUT', body: fd });
+          showToast('Profile updated!');
+          alertEl.innerHTML = `<div class="alert alert-success">Profile saved successfully.</div>`;
+        } catch (err) {
+          alertEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+      });
+
+      let myArtworks = [];
+
+      async function loadArtworks() {
+        const grid = document.getElementById('my-artworks-grid');
+        try {
+          const [{ artworks }, { applications }] = await Promise.all([
+            api('/api/artworks/my'),
+            api('/api/applications/my'),
+          ]);
+          myArtworks = artworks;
+
+          const approvedCount = artworks.filter((a) => a.approval_status === 'approved').length;
+          document.getElementById('artist-stats').innerHTML = `
+            <div class="stat-card"><div class="stat-value">${artworks.length}</div><div class="stat-label">Uploaded Paintings</div></div>
+            <div class="stat-card"><div class="stat-value">${approvedCount}</div><div class="stat-label">Approved for Gallery</div></div>
+            <div class="stat-card"><div class="stat-value">${applications.length}</div><div class="stat-label">Exhibition Applications</div></div>
+            <div class="stat-card"><div class="stat-value">${user.unread_notifications || 0}</div><div class="stat-label">Unread Notifications</div></div>
+          `;
+
+          if (!artworks.length) {
+            grid.innerHTML = `
+              <div class="empty-state" style="grid-column:1/-1;">
+                <h3>No paintings uploaded yet</h3>
+                <p>Upload your first painting to build your portfolio and apply to exhibitions.</p>
+                <a href="/upload-artwork.html" class="btn btn-primary">Upload Painting</a>
+              </div>
+            `;
+            return;
+          }
+
+          grid.innerHTML = artworks
+            .map((a) => `
+              <article class="card">
+                ${a.primary_image ? `<img class="card-media" src="${escapeHtml(a.primary_image)}" alt="${escapeHtml(a.title)}">` : ''}
+                <div class="card-body">
+                  <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+                    <span class="badge ${statusBadgeClass(a.approval_status)}">${escapeHtml(a.approval_status)}</span>
+                    <span class="badge badge-accent">${escapeHtml(a.category)}</span>
+                  </div>
+                  <div class="card-title">${escapeHtml(a.title)}</div>
+                  <div class="card-meta">Created ${formatDate(a.creation_date)} • ${a.images?.length || 0} image(s)</div>
+                  <p style="font-size:0.9rem;">${escapeHtml(a.description.slice(0, 100))}...</p>
+                  <div class="card-footer">
+                    <button class="btn btn-outline btn-sm edit-art-btn" data-id="${a.id}" type="button">Edit</button>
+                    <button class="btn btn-danger btn-sm del-art-btn" data-id="${a.id}" type="button">Delete</button>
+                  </div>
+                </div>
+              </article>
+            `)
+            .join('');
+
+          grid.querySelectorAll('.edit-art-btn').forEach((btn) => {
+            btn.addEventListener('click', () => openEditModal(Number(btn.dataset.id)));
+          });
+
+          grid.querySelectorAll('.del-art-btn').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              if (!confirm('Delete this artwork permanently?')) return;
+              try {
+                await api(`/api/artworks/${btn.dataset.id}`, { method: 'DELETE' });
+                showToast('Artwork deleted.');
+                loadArtworks();
+              } catch (err) {
+                showToast(err.message);
+              }
+            });
+          });
+        } catch (err) {
+          grid.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      const editModal = document.getElementById('edit-artwork-modal');
+      const editSaleCheck = document.getElementById('edit-sale');
+      const editPriceGroup = document.getElementById('edit-price-group');
+
+      editSaleCheck.addEventListener('change', () => {
+        editPriceGroup.style.display = editSaleCheck.checked ? 'flex' : 'none';
+      });
+      document.getElementById('close-edit-art').addEventListener('click', () => editModal.classList.remove('open'));
+
+      function openEditModal(artId) {
+        const art = myArtworks.find((a) => a.id === artId);
+        if (!art) return;
+        document.getElementById('edit-art-id').value = art.id;
+        document.getElementById('edit-title').value = art.title;
+        document.getElementById('edit-category').value = art.category;
+        document.getElementById('edit-date').value = art.creation_date ? String(art.creation_date).slice(0, 10) : '';
+        document.getElementById('edit-desc').value = art.description;
+        document.getElementById('edit-exhibition').checked = Boolean(art.available_for_exhibition);
+        editSaleCheck.checked = Boolean(art.available_for_sale);
+        editPriceGroup.style.display = art.available_for_sale ? 'flex' : 'none';
+        document.getElementById('edit-price').value = art.price || '';
+        document.getElementById('edit-art-alert').innerHTML = '';
+        editModal.classList.add('open');
+      }
+
+      document.getElementById('edit-artwork-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const artId = document.getElementById('edit-art-id').value;
+        const fd = new FormData();
+        fd.append('title', document.getElementById('edit-title').value);
+        fd.append('category', document.getElementById('edit-category').value);
+        fd.append('creation_date', document.getElementById('edit-date').value);
+        fd.append('description', document.getElementById('edit-desc').value);
+        fd.append('available_for_exhibition', document.getElementById('edit-exhibition').checked);
+        fd.append('available_for_sale', editSaleCheck.checked);
+        fd.append('price', document.getElementById('edit-price').value);
+        for (const f of document.getElementById('edit-images').files) {
+          fd.append('images', f);
+        }
+
+        try {
+          await api(`/api/artworks/${artId}`, { method: 'PUT', body: fd });
+          showToast('Artwork updated!');
+          editModal.classList.remove('open');
+          loadArtworks();
+        } catch (err) {
+          document.getElementById('edit-art-alert').innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+      });
+
+      loadArtworks();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Paintopia</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="form-card" style="max-width:480px;">
+        <span class="hero-eyebrow">Welcome Back</span>
+        <h1>Sign In to Paintopia</h1>
+        <p>Access your artist portfolio, exhibition listings, or admin panel.</p>
+
+        <div id="login-alert"></div>
+
+        <form id="login-form">
+          <div class="form-group">
+            <label for="email">Email Address</label>
+            <input type="email" id="email" name="email" required placeholder="you@example.com" />
+          </div>
+          <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Log In</button>
+        </form>
+
+        <p style="margin-top:1.25rem;text-align:center;">
+          New to Paintopia? <a href="/register.html">Register an account</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const current = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      if (current) {
+        window.location.href = Paintopia.getDashboardUrl(current.role);
+        return;
+      }
+
+      document.getElementById('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const alertBox = document.getElementById('login-alert');
+        alertBox.innerHTML = '';
+
+        const payload = {
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value,
+        };
+
+        try {
+          const data = await Paintopia.api('/api/auth/login', {
+            method: 'POST',
+            body: payload,
+          });
+          Paintopia.showToast('Signed in!');
+          window.location.href = Paintopia.getDashboardUrl(data.user.role);
+        } catch (err) {
+          alertBox.innerHTML = `<div class="alert alert-error">${Paintopia.escapeHtml(err.message)}</div>`;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register — Paintopia</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="form-card">
+        <span class="hero-eyebrow">Join Paintopia</span>
+        <h1>Create Your Account</h1>
+        <p>Register as an Artist to showcase paintings and apply to exhibitions, or as an Exhibition Organiser to host physical art shows.</p>
+
+        <div id="reg-alert"></div>
+
+        <form id="register-form">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label for="role">Account Type</label>
+              <select id="role" name="role" required>
+                <option value="artist">Artist (Painter)</option>
+                <option value="organiser">Exhibition Organiser</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="name">Full Name *</label>
+              <input type="text" id="name" name="name" required placeholder="e.g. Maya Rao" />
+            </div>
+
+            <div class="form-group">
+              <label for="email">Email Address *</label>
+              <input type="email" id="email" name="email" required placeholder="you@example.com" />
+            </div>
+
+            <div class="form-group">
+              <label for="password">Password (min 6 chars) *</label>
+              <input type="password" id="password" name="password" minlength="6" required />
+            </div>
+
+            <div class="form-group">
+              <label for="city">City *</label>
+              <input type="text" id="city" name="city" required placeholder="e.g. Bengaluru" />
+            </div>
+
+            <div class="form-group full">
+              <label for="location">Neighborhood / Address *</label>
+              <div style="display:flex;gap:0.5rem;">
+                <input type="text" id="location" name="location" required placeholder="e.g. Indiranagar, Bengaluru" />
+                <button type="button" id="detect-loc-btn" class="btn btn-outline btn-sm" style="white-space:nowrap;">Use My GPS</button>
+              </div>
+              <small id="gps-status" style="color:var(--ink-muted);"></small>
+              <input type="hidden" id="latitude" name="latitude" />
+              <input type="hidden" id="longitude" name="longitude" />
+            </div>
+
+            <div class="form-group" id="artist-style-group">
+              <label for="art_style">Primary Art Style</label>
+              <input type="text" id="art_style" name="art_style" placeholder="e.g. Impressionist Oil, Watercolor" />
+            </div>
+
+            <div class="form-group" id="artist-exp-group">
+              <label for="experience">Experience</label>
+              <input type="text" id="experience" name="experience" placeholder="e.g. 3 years independent" />
+            </div>
+
+            <div class="form-group full" id="org-name-group" style="display:none;">
+              <label for="organisation_name">Gallery / Organisation Name</label>
+              <input type="text" id="organisation_name" name="organisation_name" placeholder="e.g. Courtyard Art Space" />
+            </div>
+
+            <div class="form-group full">
+              <label for="biography">Short Biography / About</label>
+              <textarea id="biography" name="biography" placeholder="Tell visitors and curators about your artistic practice or gallery..."></textarea>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;">Create Account</button>
+        </form>
+
+        <p style="margin-top:1.25rem;text-align:center;">
+          Already have an account? <a href="/login.html">Log in here</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+
+      const roleSelect = document.getElementById('role');
+      const artistStyleGroup = document.getElementById('artist-style-group');
+      const artistExpGroup = document.getElementById('artist-exp-group');
+      const orgNameGroup = document.getElementById('org-name-group');
+
+      roleSelect.addEventListener('change', () => {
+        const isOrg = roleSelect.value === 'organiser';
+        artistStyleGroup.style.display = isOrg ? 'none' : 'flex';
+        artistExpGroup.style.display = isOrg ? 'none' : 'flex';
+        orgNameGroup.style.display = isOrg ? 'flex' : 'none';
+      });
+
+      document.getElementById('detect-loc-btn').addEventListener('click', () => {
+        const status = document.getElementById('gps-status');
+        if (!navigator.geolocation) {
+          status.textContent = 'Geolocation is not supported by your browser.';
+          return;
+        }
+        status.textContent = 'Detecting coordinates...';
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            document.getElementById('latitude').value = pos.coords.latitude.toFixed(6);
+            document.getElementById('longitude').value = pos.coords.longitude.toFixed(6);
+            status.textContent = `Coordinates captured (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}).`;
+          },
+          () => {
+            status.textContent = 'Unable to get location. You can still enter your city and address manually.';
+          }
+        );
+      });
+
+      document.getElementById('register-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const alertBox = document.getElementById('reg-alert');
+        alertBox.innerHTML = '';
+
+        const formData = new FormData(e.target);
+        const payload = Object.fromEntries(formData.entries());
+
+        try {
+          const data = await Paintopia.api('/api/auth/register', {
+            method: 'POST',
+            body: payload,
+          });
+          Paintopia.showToast('Welcome to Paintopia!');
+          window.location.href = Paintopia.getDashboardUrl(data.user.role);
+        } catch (err) {
+          alertBox.innerHTML = `<div class="alert alert-error">${Paintopia.escapeHtml(err.message)}</div>`;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

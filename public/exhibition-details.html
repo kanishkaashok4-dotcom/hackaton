@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exhibition Details — Paintopia</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container" id="exhibition-detail-container">
+      <p>Loading exhibition details...</p>
+    </div>
+  </section>
+
+  <!-- Apply Modal -->
+  <div class="modal-backdrop" id="apply-modal">
+    <div class="modal">
+      <button class="modal-close" type="button" id="close-apply-modal">&times;</button>
+      <h2>Apply to Exhibition</h2>
+      <p>Select one of your uploaded paintings or upload a new painting directly.</p>
+      <div id="apply-alert"></div>
+
+      <form id="apply-form">
+        <div class="form-group">
+          <label for="apply-mode">Artwork Source</label>
+          <select id="apply-mode">
+            <option value="existing">Select from my uploaded artworks</option>
+            <option value="new">Upload a new painting now</option>
+          </select>
+        </div>
+
+        <div id="existing-artwork-section" class="form-group">
+          <label for="artwork_id">Choose Uploaded Painting *</label>
+          <select id="artwork_id" name="artwork_id"></select>
+        </div>
+
+        <div id="new-artwork-section" style="display:none;">
+          <div class="form-group">
+            <label for="new_title">Painting Title *</label>
+            <input type="text" id="new_title" name="new_title" />
+          </div>
+          <div class="form-group">
+            <label for="new_category">Category *</label>
+            <select id="new_category" name="new_category"></select>
+          </div>
+          <div class="form-group">
+            <label for="new_creation_date">Creation Date</label>
+            <input type="date" id="new_creation_date" name="new_creation_date" />
+          </div>
+          <div class="form-group">
+            <label for="new_description">Description *</label>
+            <textarea id="new_description" name="new_description"></textarea>
+          </div>
+          <div class="form-group">
+            <label for="new_images">Painting Images (1-5) *</label>
+            <input type="file" id="new_images" name="images" accept="image/*" multiple />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="statement">Artist Statement / Note to Organiser</label>
+          <textarea id="statement" name="statement" placeholder="Briefly describe why this piece fits the exhibition..."></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">Submit Application</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="site-footer"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      Paintopia.populateCategorySelect(document.getElementById('new_category'), false);
+
+      const { api, escapeHtml, formatDate, showToast } = Paintopia;
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get('id');
+      const container = document.getElementById('exhibition-detail-container');
+
+      if (!id) {
+        container.innerHTML = `<div class="alert alert-error">No exhibition ID provided.</div>`;
+        return;
+      }
+
+      try {
+        const { exhibition: e } = await api(`/api/exhibitions/${id}`);
+
+        const venueImgsHtml = (e.venue_images || [])
+          .map(
+            (img) =>
+              `<img src="${escapeHtml(img.image_url)}" alt="Venue" style="width:100%;height:170px;object-fit:cover;border-radius:10px;">`
+          )
+          .join('');
+
+        container.innerHTML = `
+          <a href="/discover-exhibitions.html" class="btn btn-outline btn-sm" style="margin-bottom:1.25rem;">&larr; Back to Exhibitions</a>
+
+          <div class="hero-grid" style="align-items:start;">
+            <div>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+                ${e.is_verified ? '<span class="badge badge-sage">Admin Verified</span>' : '<span class="badge badge-ochre">Pending Verification</span>'}
+                <span class="badge">${escapeHtml(e.city)}</span>
+                <span class="badge badge-accent">${e.approved_participants || 0} / ${e.max_participants} Spots Filled</span>
+              </div>
+              <h1>${escapeHtml(e.title)}</h1>
+              <p style="font-size:1.05rem;">${escapeHtml(e.description)}</p>
+
+              <div class="hero-panel" style="margin:1.5rem 0;">
+                <p><strong>Venue:</strong> ${escapeHtml(e.venue_name)}</p>
+                <p><strong>Address:</strong> ${escapeHtml(e.address)}, ${escapeHtml(e.city)}</p>
+                <p><strong>Dates:</strong> ${formatDate(e.start_date)} – ${formatDate(e.end_date)} (${escapeHtml(e.opening_time)})</p>
+                <p><strong>Accepted Categories:</strong> ${escapeHtml(e.categories)}</p>
+                <p><strong>Application Deadline:</strong> ${formatDate(e.application_deadline)}</p>
+                <p><strong>Organiser:</strong> ${escapeHtml(e.organisation_name || e.organiser_name)}</p>
+                ${e.requirements ? `<p style="margin-bottom:0;"><strong>Participation Requirements:</strong> ${escapeHtml(e.requirements)}</p>` : ''}
+              </div>
+
+              <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                ${
+                  user && user.role === 'artist'
+                    ? `<button id="open-apply-btn" class="btn btn-primary" type="button">Apply to This Exhibition</button>`
+                    : !user
+                    ? `<a href="/login.html" class="btn btn-primary">Log In as Artist to Apply</a>`
+                    : ''
+                }
+                ${
+                  user
+                    ? `<button id="report-exh-btn" class="btn btn-outline btn-sm" type="button">Report Listing</button>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <div>
+              ${e.poster_url ? `<img src="${escapeHtml(e.poster_url)}" alt="${escapeHtml(e.title)}" style="width:100%;border-radius:14px;border:1px solid var(--border);margin-bottom:1.25rem;">` : ''}
+              <div id="detail-map" class="map-box" style="height:280px;"></div>
+            </div>
+          </div>
+
+          ${
+            venueImgsHtml
+              ? `<div style="margin-top:2.5rem;">
+                   <h3>Venue Gallery</h3>
+                   <div class="grid grid-3">${venueImgsHtml}</div>
+                 </div>`
+              : ''
+          }
+        `;
+
+        if (e.latitude && e.longitude) {
+          const map = L.map('detail-map').setView([Number(e.latitude), Number(e.longitude)], 14);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+          }).addTo(map);
+          L.marker([Number(e.latitude), Number(e.longitude)])
+            .addTo(map)
+            .bindPopup(`<strong>${escapeHtml(e.venue_name)}</strong><br>${escapeHtml(e.address)}`)
+            .openPopup();
+        }
+
+        // Report listing
+        const reportBtn = document.getElementById('report-exh-btn');
+        if (reportBtn) {
+          reportBtn.addEventListener('click', async () => {
+            const reason = prompt('Please describe why you are reporting this exhibition listing:');
+            if (!reason || !reason.trim()) return;
+            try {
+              await api('/api/admin/report', {
+                method: 'POST',
+                body: { target_type: 'exhibition', target_id: e.id, reason: reason.trim() },
+              });
+              showToast('Report submitted for admin review.');
+            } catch (err) {
+              showToast(err.message);
+            }
+          });
+        }
+
+        // Apply modal setup
+        const modal = document.getElementById('apply-modal');
+        const openApplyBtn = document.getElementById('open-apply-btn');
+        const closeApplyBtn = document.getElementById('close-apply-modal');
+        const applyMode = document.getElementById('apply-mode');
+        const existingSection = document.getElementById('existing-artwork-section');
+        const newSection = document.getElementById('new-artwork-section');
+
+        if (openApplyBtn) {
+          openApplyBtn.addEventListener('click', async () => {
+            modal.classList.add('open');
+            try {
+              const { artworks } = await api('/api/artworks/my');
+              const select = document.getElementById('artwork_id');
+              if (!artworks.length) {
+                select.innerHTML = '<option value="">No uploaded artworks found — switch to Upload New</option>';
+              } else {
+                select.innerHTML = artworks
+                  .map((a) => `<option value="${a.id}">${escapeHtml(a.title)} (${escapeHtml(a.category)})</option>`)
+                  .join('');
+              }
+            } catch (err) {
+              console.error(err);
+            }
+          });
+        }
+
+        closeApplyBtn.addEventListener('click', () => modal.classList.remove('open'));
+        applyMode.addEventListener('change', () => {
+          const isNew = applyMode.value === 'new';
+          existingSection.style.display = isNew ? 'none' : 'flex';
+          newSection.style.display = isNew ? 'block' : 'none';
+        });
+
+        document.getElementById('apply-form').addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const alertEl = document.getElementById('apply-alert');
+          alertEl.innerHTML = '';
+
+          const formData = new FormData();
+          formData.append('exhibition_id', e.id);
+          formData.append('statement', document.getElementById('statement').value);
+
+          if (applyMode.value === 'existing') {
+            const artId = document.getElementById('artwork_id').value;
+            if (!artId) {
+              alertEl.innerHTML = `<div class="alert alert-error">Please select an uploaded painting or upload a new one.</div>`;
+              return;
+            }
+            formData.append('artwork_id', artId);
+          } else {
+            formData.append('new_title', document.getElementById('new_title').value);
+            formData.append('new_category', document.getElementById('new_category').value);
+            formData.append('new_creation_date', document.getElementById('new_creation_date').value);
+            formData.append('new_description', document.getElementById('new_description').value);
+            const files = document.getElementById('new_images').files;
+            for (const f of files) {
+              formData.append('images', f);
+            }
+          }
+
+          try {
+            await api('/api/applications', { method: 'POST', body: formData });
+            showToast('Application submitted successfully!');
+            modal.classList.remove('open');
+            window.location.href = '/my-applications.html';
+          } catch (err) {
+            alertEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+          }
+        });
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+</html>

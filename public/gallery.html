@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Public Art Gallery — Paintopia</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <span class="hero-eyebrow">Curated Showcase</span>
+          <h1>Public Art Gallery</h1>
+          <p>Explore approved paintings from independent and emerging artists.</p>
+        </div>
+      </div>
+
+      <form id="gallery-filter-form" class="filter-bar">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="g-search">Search</label>
+          <input type="text" id="g-search" placeholder="Title, artist, or keyword..." />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="g-category">Category</label>
+          <select id="g-category"></select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="g-availability">Availability</label>
+          <select id="g-availability">
+            <option value="">All Approved Works</option>
+            <option value="exhibition">Available for Exhibition</option>
+            <option value="sale">Available for Sale</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button type="submit" class="btn btn-primary" style="flex:1;">Apply</button>
+          <button type="button" id="g-reset" class="btn btn-outline">Reset</button>
+        </div>
+      </form>
+
+      <div class="grid grid-3" id="gallery-grid">
+        <p>Loading paintings...</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Artwork Detail Modal -->
+  <div class="modal-backdrop" id="artwork-modal">
+    <div class="modal">
+      <button class="modal-close" type="button" id="close-artwork-modal">&times;</button>
+      <div id="artwork-modal-body"></div>
+    </div>
+  </div>
+
+  <div id="site-footer"></div>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      Paintopia.populateCategorySelect(document.getElementById('g-category'), true);
+
+      const { api, escapeHtml, formatDate, showToast } = Paintopia;
+      const modal = document.getElementById('artwork-modal');
+      const modalBody = document.getElementById('artwork-modal-body');
+
+      document.getElementById('close-artwork-modal').addEventListener('click', () => modal.classList.remove('open'));
+
+      async function openArtworkDetail(artworkId) {
+        try {
+          const { artwork: a } = await api(`/api/artworks/${artworkId}`);
+          const imgsHtml = (a.images || [])
+            .map(
+              (img) =>
+                `<img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(a.title)}" style="width:100%;max-height:360px;object-fit:contain;background:var(--bg-warm);border-radius:10px;margin-bottom:0.65rem;">`
+            )
+            .join('');
+
+          modalBody.innerHTML = `
+            ${imgsHtml}
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin:0.5rem 0;">
+              <span class="badge badge-accent">${escapeHtml(a.category)}</span>
+              ${a.available_for_exhibition ? '<span class="badge badge-sage">Available for Exhibition</span>' : ''}
+              ${a.available_for_sale ? `<span class="badge badge-ochre">For Sale${a.price ? ' • $' + a.price : ''}</span>` : ''}
+            </div>
+            <h2>${escapeHtml(a.title)}</h2>
+            <p class="card-meta">By <a href="/artists.html?id=${a.artist_id}">${escapeHtml(a.artist_name)}</a> (${escapeHtml(a.artist_city)}) • Created ${formatDate(a.creation_date)}</p>
+            <p>${escapeHtml(a.description)}</p>
+            <div style="display:flex;gap:0.75rem;margin-top:1rem;">
+              <a href="/artists.html?id=${a.artist_id}" class="btn btn-outline btn-sm">View Artist Profile</a>
+              ${user ? `<button id="report-art-btn" class="btn btn-outline btn-sm" type="button">Report Artwork</button>` : ''}
+            </div>
+          `;
+          modal.classList.add('open');
+
+          const repBtn = document.getElementById('report-art-btn');
+          if (repBtn) {
+            repBtn.addEventListener('click', async () => {
+              const reason = prompt('Please explain why you are reporting this artwork:');
+              if (!reason || !reason.trim()) return;
+              try {
+                await api('/api/admin/report', {
+                  method: 'POST',
+                  body: { target_type: 'artwork', target_id: a.id, reason: reason.trim() },
+                });
+                showToast('Report submitted.');
+              } catch (err) {
+                showToast(err.message);
+              }
+            });
+          }
+        } catch (err) {
+          showToast(err.message);
+        }
+      }
+
+      async function loadGallery() {
+        const params = new URLSearchParams();
+        const search = document.getElementById('g-search').value.trim();
+        const category = document.getElementById('g-category').value;
+        const avail = document.getElementById('g-availability').value;
+
+        if (search) params.set('search', search);
+        if (category) params.set('category', category);
+        if (avail === 'exhibition') params.set('for_exhibition', '1');
+        if (avail === 'sale') params.set('for_sale', '1');
+
+        const grid = document.getElementById('gallery-grid');
+        grid.innerHTML = '<p>Loading gallery...</p>';
+
+        try {
+          const { artworks } = await api('/api/artworks/gallery?' + params.toString());
+          if (!artworks.length) {
+            grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>No approved artworks match your filters yet.</p></div>`;
+            return;
+          }
+
+          grid.innerHTML = artworks
+            .map((art) => `
+              <article class="card">
+                ${art.primary_image ? `<img class="card-media" src="${escapeHtml(art.primary_image)}" alt="${escapeHtml(art.title)}">` : ''}
+                <div class="card-body">
+                  <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+                    <span class="badge badge-accent">${escapeHtml(art.category)}</span>
+                    ${art.images?.length > 1 ? `<span class="badge">${art.images.length} photos</span>` : ''}
+                  </div>
+                  <div class="card-title">${escapeHtml(art.title)}</div>
+                  <div class="card-meta">by <a href="/artists.html?id=${art.artist_id}">${escapeHtml(art.artist_name)}</a> • ${escapeHtml(art.artist_city)}</div>
+                  <p style="font-size:0.9rem;">${escapeHtml(art.description.slice(0, 100))}...</p>
+                  <div class="card-footer">
+                    <span style="font-size:0.82rem;color:var(--ink-muted);">
+                      ${art.available_for_sale && art.price ? '$' + art.price : art.available_for_exhibition ? 'For Exhibition' : 'Showcase'}
+                    </span>
+                    <button class="btn btn-outline btn-sm view-art-btn" data-id="${art.id}" type="button">View Painting</button>
+                  </div>
+                </div>
+              </article>
+            `)
+            .join('');
+
+          grid.querySelectorAll('.view-art-btn').forEach((btn) => {
+            btn.addEventListener('click', () => openArtworkDetail(btn.dataset.id));
+          });
+        } catch (err) {
+          grid.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      document.getElementById('gallery-filter-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadGallery();
+      });
+
+      document.getElementById('g-reset').addEventListener('click', () => {
+        document.getElementById('gallery-filter-form').reset();
+        loadGallery();
+      });
+
+      await loadGallery();
+
+      const preselected = new URLSearchParams(window.location.search).get('artwork');
+      if (preselected) openArtworkDetail(preselected);
+    })();
+  </script>
+</body>
+</html>

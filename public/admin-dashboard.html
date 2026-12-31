@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — Paintopia</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <span class="hero-eyebrow">Platform Governance</span>
+          <h1>Admin Dashboard</h1>
+          <p>Verify exhibition organisers, approve physical exhibitions, moderate gallery artworks, and review reports.</p>
+        </div>
+      </div>
+
+      <div class="stats-grid" id="admin-stats"></div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="admin-exh-tab" type="button">Exhibitions</button>
+        <button class="tab-btn" data-tab="admin-users-tab" type="button">Users &amp; Organisers</button>
+        <button class="tab-btn" data-tab="admin-art-tab" type="button">Artworks</button>
+        <button class="tab-btn" data-tab="admin-rep-tab" type="button">Reported Content</button>
+      </div>
+
+      <div id="admin-exh-tab" class="table-wrap"></div>
+      <div id="admin-users-tab" class="table-wrap" style="display:none;"></div>
+      <div id="admin-art-tab" class="table-wrap" style="display:none;"></div>
+      <div id="admin-rep-tab" class="table-wrap" style="display:none;"></div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      if (!user || user.role !== 'admin') {
+        window.location.href = '/login.html';
+        return;
+      }
+
+      const { api, escapeHtml, formatDate, showToast, statusBadgeClass } = Paintopia;
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          ['admin-exh-tab', 'admin-users-tab', 'admin-art-tab', 'admin-rep-tab'].forEach((id) => {
+            document.getElementById(id).style.display = btn.dataset.tab === id ? 'block' : 'none';
+          });
+        });
+      });
+
+      async function loadAll() {
+        try {
+          const [stats, exhRes, usersRes, artRes, repRes] = await Promise.all([
+            api('/api/admin/stats'),
+            api('/api/admin/exhibitions'),
+            api('/api/admin/users'),
+            api('/api/admin/artworks'),
+            api('/api/admin/reports'),
+          ]);
+
+          document.getElementById('admin-stats').innerHTML = `
+            <div class="stat-card"><div class="stat-value">${stats.users.total_artists || 0}</div><div class="stat-label">Artists</div></div>
+            <div class="stat-card"><div class="stat-value">${stats.users.total_organisers || 0}</div><div class="stat-label">Organisers (${stats.users.pending_organisers || 0} pending)</div></div>
+            <div class="stat-card"><div class="stat-value">${stats.exhibitions.published_exhibitions || 0}</div><div class="stat-label">Published Exhibitions (${stats.exhibitions.pending_exhibitions || 0} pending)</div></div>
+            <div class="stat-card"><div class="stat-value">${stats.artworks.approved_artworks || 0}</div><div class="stat-label">Approved Artworks (${stats.artworks.pending_artworks || 0} pending)</div></div>
+            <div class="stat-card"><div class="stat-value">${stats.applications.total_applications || 0}</div><div class="stat-label">Applications (${stats.applications.approved_applications || 0} approved)</div></div>
+            <div class="stat-card"><div class="stat-value">${stats.reports.pending_reports || 0}</div><div class="stat-label">Pending Reports</div></div>
+          `;
+
+          // Exhibitions table
+          document.getElementById('admin-exh-tab').innerHTML = `
+            <table>
+              <thead>
+                <tr><th>Exhibition</th><th>Organiser</th><th>Venue &amp; City</th><th>Dates</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                ${exhRes.exhibitions
+                  .map(
+                    (e) => `
+                      <tr>
+                        <td><strong>${escapeHtml(e.title)}</strong></td>
+                        <td>${escapeHtml(e.organisation_name || e.organiser_name)}</td>
+                        <td>${escapeHtml(e.venue_name)}, ${escapeHtml(e.city)}</td>
+                        <td>${formatDate(e.start_date)} – ${formatDate(e.end_date)}</td>
+                        <td><span class="badge ${statusBadgeClass(e.status)}">${e.is_verified ? 'Verified' : 'Unverified'} (${escapeHtml(e.status)})</span></td>
+                        <td style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                          <button class="btn btn-secondary btn-sm verify-exh-btn" data-id="${e.id}" data-ok="1" type="button">Verify</button>
+                          <button class="btn btn-danger btn-sm verify-exh-btn" data-id="${e.id}" data-ok="0" type="button">Reject</button>
+                        </td>
+                      </tr>
+                    `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          `;
+
+          // Users table
+          document.getElementById('admin-users-tab').innerHTML = `
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Email</th><th>Role</th><th>City</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                ${usersRes.users
+                  .map(
+                    (u) => `
+                      <tr>
+                        <td><strong>${escapeHtml(u.name)}</strong>${u.is_artist_of_month ? ' <span class="badge badge-ochre">Artist of Month</span>' : ''}</td>
+                        <td>${escapeHtml(u.email)}</td>
+                        <td>${escapeHtml(u.role)}</td>
+                        <td>${escapeHtml(u.city)}</td>
+                        <td>
+                          <span class="badge ${u.is_active ? 'badge-sage' : 'badge-danger'}">${u.is_active ? 'Active' : 'Suspended'}</span>
+                          ${u.role === 'organiser' ? `<span class="badge ${u.is_verified ? 'badge-sage' : 'badge-ochre'}">${u.is_verified ? 'Verified' : 'Unverified'}</span>` : ''}
+                        </td>
+                        <td style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                          ${
+                            u.role === 'organiser'
+                              ? `<button class="btn btn-secondary btn-sm user-act-btn" data-id="${u.id}" data-action="verify" data-val="${u.is_verified ? '0' : '1'}" type="button">${u.is_verified ? 'Unverify' : 'Verify Organiser'}</button>`
+                              : ''
+                          }
+                          ${
+                            u.role === 'artist'
+                              ? `<button class="btn btn-outline btn-sm user-act-btn" data-id="${u.id}" data-action="feature" data-val="${u.is_featured ? '0' : '1'}" type="button">${u.is_featured ? 'Unfeature' : 'Feature'}</button>
+                                 <button class="btn btn-outline btn-sm user-act-btn" data-id="${u.id}" data-action="aotm" data-val="1" type="button">Set Artist of Month</button>`
+                              : ''
+                          }
+                          ${
+                            u.role !== 'admin'
+                              ? `<button class="btn btn-danger btn-sm user-act-btn" data-id="${u.id}" data-action="active" data-val="${u.is_active ? '0' : '1'}" type="button">${u.is_active ? 'Suspend' : 'Activate'}</button>`
+                              : ''
+                          }
+                        </td>
+                      </tr>
+                    `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          `;
+
+          // Artworks table
+          document.getElementById('admin-art-tab').innerHTML = `
+            <table>
+              <thead>
+                <tr><th>Artwork</th><th>Artist</th><th>Category</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                ${artRes.artworks
+                  .map(
+                    (a) => `
+                      <tr>
+                        <td>
+                          <div style="display:flex;align-items:center;gap:0.6rem;">
+                            ${a.primary_image ? `<img src="${escapeHtml(a.primary_image)}" alt="" style="width:46px;height:46px;object-fit:cover;border-radius:6px;">` : ''}
+                            <strong>${escapeHtml(a.title)}</strong>
+                          </div>
+                        </td>
+                        <td>${escapeHtml(a.artist_name)} (${escapeHtml(a.artist_city)})</td>
+                        <td>${escapeHtml(a.category)}</td>
+                        <td><span class="badge ${statusBadgeClass(a.approval_status)}">${escapeHtml(a.approval_status)}</span></td>
+                        <td style="display:flex;gap:0.4rem;">
+                          <button class="btn btn-secondary btn-sm art-mod-btn" data-id="${a.id}" data-status="approved" type="button">Approve</button>
+                          <button class="btn btn-danger btn-sm art-mod-btn" data-id="${a.id}" data-status="rejected" type="button">Reject</button>
+                        </td>
+                      </tr>
+                    `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          `;
+
+          // Reports table
+          document.getElementById('admin-rep-tab').innerHTML = `
+            <table>
+              <thead>
+                <tr><th>Target</th><th>Reporter</th><th>Reason</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                ${repRes.reports
+                  .map(
+                    (r) => `
+                      <tr>
+                        <td>${escapeHtml(r.target_type)} #${r.target_id}</td>
+                        <td>${escapeHtml(r.reporter_name)}</td>
+                        <td>${escapeHtml(r.reason)}</td>
+                        <td><span class="badge ${statusBadgeClass(r.status)}">${escapeHtml(r.status)}</span></td>
+                        <td style="display:flex;gap:0.4rem;">
+                          <button class="btn btn-secondary btn-sm rep-btn" data-id="${r.id}" data-status="action_taken" type="button">Action Taken</button>
+                          <button class="btn btn-outline btn-sm rep-btn" data-id="${r.id}" data-status="dismissed" type="button">Dismiss</button>
+                        </td>
+                      </tr>
+                    `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          `;
+
+          // Bind events
+          document.querySelectorAll('.verify-exh-btn').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              try {
+                await api(`/api/admin/exhibitions/${btn.dataset.id}/verify`, {
+                  method: 'PATCH',
+                  body: { approved: btn.dataset.ok === '1' },
+                });
+                showToast('Exhibition verification updated.');
+                loadAll();
+              } catch (err) {
+                showToast(err.message);
+              }
+            });
+          });
+
+          document.querySelectorAll('.user-act-btn').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const body = {};
+              const val = btn.dataset.val === '1';
+              if (btn.dataset.action === 'verify') body.is_verified = val;
+              if (btn.dataset.action === 'active') body.is_active = val;
+              if (btn.dataset.action === 'feature') body.is_featured = val;
+              if (btn.dataset.action === 'aotm') body.is_artist_of_month = true;
+              try {
+                await api(`/api/admin/users/${btn.dataset.id}`, { method: 'PATCH', body });
+                showToast('User updated.');
+                loadAll();
+              } catch (err) {
+                showToast(err.message);
+              }
+            });
+          });
+
+          document.querySelectorAll('.art-mod-btn').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              try {
+                await api(`/api/admin/artworks/${btn.dataset.id}/moderate`, {
+                  method: 'PATCH',
+                  body: { approval_status: btn.dataset.status },
+                });
+                showToast('Artwork moderation updated.');
+                loadAll();
+              } catch (err) {
+                showToast(err.message);
+              }
+            });
+          });
+
+          document.querySelectorAll('.rep-btn').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              try {
+                await api(`/api/admin/reports/${btn.dataset.id}`, {
+                  method: 'PATCH',
+                  body: { status: btn.dataset.status },
+                });
+                showToast('Report status updated.');
+                loadAll();
+              } catch (err) {
+                showToast(err.message);
+              }
+            });
+          });
+        } catch (err) {
+          showToast(err.message);
+        }
+      }
+
+      loadAll();
+    })();
+  </script>
+</body>
+</html>

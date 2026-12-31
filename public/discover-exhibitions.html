@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discover Nearby Exhibitions — Paintopia</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <span class="hero-eyebrow">Nearby Art Exhibition Finder</span>
+          <h1>Discover Physical Art Exhibitions</h1>
+          <p>Browse verified and published exhibitions near your city or current location.</p>
+        </div>
+        <button id="use-location-btn" class="btn btn-secondary" type="button">Use My Current Location</button>
+      </div>
+
+      <form id="exhibition-filter-form" class="filter-bar">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-city">City</label>
+          <input type="text" id="filter-city" placeholder="e.g. Mumbai, Bengaluru" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-distance">Max Distance</label>
+          <select id="filter-distance">
+            <option value="">Any Distance</option>
+            <option value="10">Within 10 km</option>
+            <option value="25">Within 25 km</option>
+            <option value="50">Within 50 km</option>
+            <option value="100">Within 100 km</option>
+            <option value="250">Within 250 km</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-category">Art Category</label>
+          <select id="filter-category"></select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-date">Exhibition Date</label>
+          <input type="date" id="filter-date" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-deadline">Deadline On/After</label>
+          <input type="date" id="filter-deadline" />
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button type="submit" class="btn btn-primary" style="flex:1;">Filter</button>
+          <button type="button" id="reset-filters-btn" class="btn btn-outline">Reset</button>
+        </div>
+      </form>
+
+      <div id="location-status" class="alert alert-info" style="display:none;"></div>
+
+      <div id="exhibitions-map" class="map-box" style="margin-bottom:2rem;"></div>
+
+      <div class="section-header" style="margin-bottom:1rem;">
+        <h2 id="results-heading">Verified Exhibitions</h2>
+      </div>
+      <div class="grid grid-3" id="exhibitions-grid">
+        <p>Loading exhibitions...</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      Paintopia.populateCategorySelect(document.getElementById('filter-category'), true);
+
+      const { api, escapeHtml, formatDate } = Paintopia;
+
+      let userLat = user?.latitude ? Number(user.latitude) : null;
+      let userLng = user?.longitude ? Number(user.longitude) : null;
+
+      // Initialize Leaflet Map
+      const map = L.map('exhibitions-map').setView([userLat || 20.5937, userLng || 78.9629], userLat ? 11 : 4);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+      }).addTo(map);
+
+      const markersLayer = L.layerGroup().addTo(map);
+      let userMarker = null;
+
+      function updateUserMarker() {
+        if (userMarker) map.removeLayer(userMarker);
+        if (userLat !== null && userLng !== null) {
+          userMarker = L.circleMarker([userLat, userLng], {
+            radius: 8,
+            color: '#2f5d50',
+            fillColor: '#2f5d50',
+            fillOpacity: 0.85,
+          })
+            .addTo(map)
+            .bindPopup('Your Location');
+        }
+      }
+
+      async function loadExhibitions() {
+        const params = new URLSearchParams();
+        const city = document.getElementById('filter-city').value.trim();
+        const distance = document.getElementById('filter-distance').value;
+        const category = document.getElementById('filter-category').value;
+        const date = document.getElementById('filter-date').value;
+        const deadline = document.getElementById('filter-deadline').value;
+
+        if (city) params.set('city', city);
+        if (category) params.set('category', category);
+        if (date) params.set('date', date);
+        if (deadline) params.set('deadline', deadline);
+        if (userLat !== null && userLng !== null) {
+          params.set('lat', userLat);
+          params.set('lng', userLng);
+          if (distance) params.set('distance', distance);
+        }
+
+        const grid = document.getElementById('exhibitions-grid');
+        grid.innerHTML = '<p>Searching exhibitions...</p>';
+
+        try {
+          const { exhibitions } = await api('/api/exhibitions?' + params.toString());
+          document.getElementById('results-heading').textContent = `Verified Exhibitions (${exhibitions.length})`;
+
+          markersLayer.clearLayers();
+          updateUserMarker();
+
+          const bounds = [];
+          if (userLat !== null && userLng !== null) bounds.push([userLat, userLng]);
+
+          if (!exhibitions.length) {
+            grid.innerHTML = `
+              <div class="empty-state" style="grid-column:1/-1;">
+                <h3>No matching verified exhibitions found</h3>
+                <p>Try widening your distance filter or clearing some filters.</p>
+              </div>
+            `;
+            return;
+          }
+
+          grid.innerHTML = exhibitions
+            .map((e) => {
+              if (e.latitude && e.longitude) {
+                const latLng = [Number(e.latitude), Number(e.longitude)];
+                bounds.push(latLng);
+                L.marker(latLng)
+                  .addTo(markersLayer)
+                  .bindPopup(
+                    `<strong>${escapeHtml(e.title)}</strong><br>${escapeHtml(e.venue_name)}, ${escapeHtml(e.city)}<br><a href="/exhibition-details.html?id=${e.id}">View Details</a>`
+                  );
+              }
+
+              return `
+                <article class="card">
+                  ${e.poster_url ? `<img class="card-media" src="${escapeHtml(e.poster_url)}" alt="${escapeHtml(e.title)}">` : `<div class="card-media" style="display:grid;place-items:center;color:var(--ink-muted);">Venue Exhibition</div>`}
+                  <div class="card-body">
+                    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+                      <span class="badge badge-sage">Verified</span>
+                      <span class="badge">${escapeHtml(e.city)}</span>
+                      ${e.distance_km !== null ? `<span class="badge badge-accent">${e.distance_km} km away</span>` : ''}
+                    </div>
+                    <div class="card-title">${escapeHtml(e.title)}</div>
+                    <div class="card-meta">${escapeHtml(e.venue_name)} • ${escapeHtml(e.address)}</div>
+                    <div class="card-meta">Dates: ${formatDate(e.start_date)} – ${formatDate(e.end_date)}</div>
+                    <div class="card-meta">Categories: ${escapeHtml(e.categories)}</div>
+                    <p style="font-size:0.9rem;">${escapeHtml(e.description.slice(0, 115))}...</p>
+                    <div class="card-footer">
+                      <span style="font-size:0.82rem;color:var(--ink-muted);">Apply by ${formatDate(e.application_deadline)}</span>
+                      <a href="/exhibition-details.html?id=${e.id}" class="btn btn-primary btn-sm">Details &amp; Apply</a>
+                    </div>
+                  </div>
+                </article>
+              `;
+            })
+            .join('');
+
+          if (bounds.length) {
+            map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+          }
+        } catch (err) {
+          grid.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      document.getElementById('use-location-btn').addEventListener('click', () => {
+        const statusEl = document.getElementById('location-status');
+        if (!navigator.geolocation) {
+          statusEl.style.display = 'block';
+          statusEl.textContent = 'Geolocation is not supported by your browser.';
+          return;
+        }
+        statusEl.style.display = 'block';
+        statusEl.textContent = 'Detecting your current location...';
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            userLat = pos.coords.latitude;
+            userLng = pos.coords.longitude;
+            statusEl.textContent = `Showing distances from your current location (${userLat.toFixed(4)}, ${userLng.toFixed(4)}).`;
+            loadExhibitions();
+          },
+          () => {
+            statusEl.textContent = 'Location permission denied. You can still filter by city.';
+          }
+        );
+      });
+
+      document.getElementById('exhibition-filter-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadExhibitions();
+      });
+
+      document.getElementById('reset-filters-btn').addEventListener('click', () => {
+        document.getElementById('exhibition-filter-form').reset();
+        loadExhibitions();
+      });
+
+      loadExhibitions();
+    })();
+  </script>
+</body>
+</html>

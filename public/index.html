@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paintopia — Artist Discovery &amp; Exhibition Platform</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <span class="hero-eyebrow">Independent &amp; Emerging Painters</span>
+        <h1>Showcase your paintings &amp; discover real-world exhibitions near you.</h1>
+        <p class="hero-lead">
+          Paintopia bridges independent painters and verified local exhibition spaces. Build your portfolio, find nearby physical exhibitions on an interactive map, and track your applications in one place.
+        </p>
+        <div class="hero-cta">
+          <a href="/discover-exhibitions.html" class="btn btn-primary">Find Nearby Exhibitions</a>
+          <a href="/gallery.html" class="btn btn-outline">Explore Public Gallery</a>
+          <a href="/register.html" class="btn btn-secondary">Join as Artist or Organiser</a>
+        </div>
+      </div>
+
+      <div class="hero-panel" id="artist-of-month-panel">
+        <span class="badge badge-ochre" style="margin-bottom:0.75rem;">Artist of the Month</span>
+        <div id="aotm-content">
+          <p>Loading featured spotlight...</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2>Featured Emerging Artists</h2>
+          <p>Talented painters sharing original work across Paintopia.</p>
+        </div>
+        <a href="/artists.html" class="btn btn-outline btn-sm">View All Artists</a>
+      </div>
+      <div class="grid grid-3" id="featured-artists-grid">
+        <p>Loading featured artists...</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="background: var(--bg-warm); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2>Verified Upcoming Exhibitions</h2>
+          <p>Only admin-verified and published physical exhibitions appear here.</p>
+        </div>
+        <a href="/discover-exhibitions.html" class="btn btn-primary btn-sm">Open Exhibition Map</a>
+      </div>
+      <div class="grid grid-3" id="home-exhibitions-grid">
+        <p>Loading exhibitions...</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2>Public Gallery Highlights</h2>
+          <p>Approved paintings from independent creators.</p>
+        </div>
+        <a href="/gallery.html" class="btn btn-outline btn-sm">Browse Full Gallery</a>
+      </div>
+      <div class="grid grid-4" id="home-gallery-grid">
+        <p>Loading gallery...</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+
+      const { api, escapeHtml, formatDate } = Paintopia;
+
+      // 1. Load Artist of the Month + Featured Artists
+      try {
+        const { artistOfTheMonth, featuredArtists } = await api('/api/artists/featured');
+        const aotmEl = document.getElementById('aotm-content');
+        if (artistOfTheMonth) {
+          const img = artistOfTheMonth.best_artwork?.primary_image || artistOfTheMonth.profile_picture_url;
+          aotmEl.innerHTML = `
+            ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(artistOfTheMonth.name)}" style="width:100%;height:210px;object-fit:cover;border-radius:10px;margin-bottom:0.9rem;">` : ''}
+            <h3 style="margin-bottom:0.25rem;">${escapeHtml(artistOfTheMonth.name)}</h3>
+            <p class="card-meta">${escapeHtml(artistOfTheMonth.city)} ${artistOfTheMonth.art_style ? '• ' + escapeHtml(artistOfTheMonth.art_style) : ''}</p>
+            <p style="font-size:0.92rem;">${escapeHtml((artistOfTheMonth.biography || 'Emerging independent painter on Paintopia.').slice(0, 140))}</p>
+            <a href="/artists.html?id=${artistOfTheMonth.id}" class="btn btn-outline btn-sm">Explore Profile</a>
+          `;
+        } else {
+          aotmEl.innerHTML = `<p>No artists registered yet. <a href="/register.html">Be the first artist to join!</a></p>`;
+        }
+
+        const featGrid = document.getElementById('featured-artists-grid');
+        if (featuredArtists.length) {
+          featGrid.innerHTML = featuredArtists
+            .map((a) => {
+              const artImg = a.best_artwork?.primary_image || a.profile_picture_url;
+              return `
+                <article class="card">
+                  ${artImg ? `<img class="card-media" src="${escapeHtml(artImg)}" alt="${escapeHtml(a.name)}">` : `<div class="card-media" style="display:grid;place-items:center;color:var(--ink-muted);">No Artwork Yet</div>`}
+                  <div class="card-body">
+                    <div class="card-title">${escapeHtml(a.name)}</div>
+                    <div class="card-meta">${escapeHtml(a.city)}${a.art_style ? ' • ' + escapeHtml(a.art_style) : ''}</div>
+                    <p style="font-size:0.9rem;">${escapeHtml((a.biography || 'Independent painter.').slice(0, 110))}</p>
+                    <div class="card-footer">
+                      <span class="badge">${a.approved_artwork_count || 0} artworks</span>
+                      <a href="/artists.html?id=${a.id}" class="btn btn-outline btn-sm">View Profile</a>
+                    </div>
+                  </div>
+                </article>
+              `;
+            })
+            .join('');
+        } else {
+          featGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>Emerging artists will appear here once registered.</p></div>`;
+        }
+      } catch (err) {
+        console.error(err);
+      }
+
+      // 2. Load Verified & Published Exhibitions
+      try {
+        const { exhibitions } = await api('/api/exhibitions');
+        const exhGrid = document.getElementById('home-exhibitions-grid');
+        const list = exhibitions.slice(0, 3);
+        if (list.length) {
+          exhGrid.innerHTML = list
+            .map((e) => `
+              <article class="card">
+                ${e.poster_url ? `<img class="card-media" src="${escapeHtml(e.poster_url)}" alt="${escapeHtml(e.title)}">` : `<div class="card-media" style="display:grid;place-items:center;color:var(--ink-muted);">Exhibition Poster</div>`}
+                <div class="card-body">
+                  <div style="display:flex;gap:0.4rem;margin-bottom:0.5rem;flex-wrap:wrap;">
+                    <span class="badge badge-sage">Verified</span>
+                    <span class="badge">${escapeHtml(e.city)}</span>
+                  </div>
+                  <div class="card-title">${escapeHtml(e.title)}</div>
+                  <div class="card-meta">${escapeHtml(e.venue_name)} • ${formatDate(e.start_date)} – ${formatDate(e.end_date)}</div>
+                  <p style="font-size:0.9rem;">${escapeHtml(e.description.slice(0, 110))}...</p>
+                  <div class="card-footer">
+                    <span style="font-size:0.82rem;color:var(--ink-muted);">Deadline: ${formatDate(e.application_deadline)}</span>
+                    <a href="/exhibition-details.html?id=${e.id}" class="btn btn-primary btn-sm">View &amp; Apply</a>
+                  </div>
+                </div>
+              </article>
+            `)
+            .join('');
+        } else {
+          exhGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>No verified &amp; published exhibitions are currently listed. Organisers can create exhibitions and publish them after admin verification.</p></div>`;
+        }
+      } catch (err) {
+        console.error(err);
+      }
+
+      // 3. Load Public Gallery Highlights
+      try {
+        const { artworks } = await api('/api/artworks/gallery');
+        const galGrid = document.getElementById('home-gallery-grid');
+        const list = artworks.slice(0, 4);
+        if (list.length) {
+          galGrid.innerHTML = list
+            .map((art) => `
+              <article class="card">
+                ${art.primary_image ? `<img class="card-media" src="${escapeHtml(art.primary_image)}" alt="${escapeHtml(art.title)}">` : ''}
+                <div class="card-body">
+                  <span class="badge badge-accent" style="align-self:flex-start;margin-bottom:0.4rem;">${escapeHtml(art.category)}</span>
+                  <div class="card-title">${escapeHtml(art.title)}</div>
+                  <div class="card-meta">by ${escapeHtml(art.artist_name)} (${escapeHtml(art.artist_city)})</div>
+                  <div class="card-footer">
+                    <a href="/gallery.html?artwork=${art.id}" class="btn btn-outline btn-sm">Inspect</a>
+                  </div>
+                </div>
+              </article>
+            `)
+            .join('');
+        } else {
+          galGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>Approved artworks will appear in the Public Gallery.</p></div>`;
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+  </script>
+</body>
+</html>

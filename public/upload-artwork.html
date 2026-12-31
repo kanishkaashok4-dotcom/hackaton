@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Upload Artwork — Paintopia</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="site-navbar"></div>
+
+  <section class="section">
+    <div class="container">
+      <div class="form-card">
+        <span class="hero-eyebrow">Artist Portfolio</span>
+        <h1>Upload New Painting</h1>
+        <p>Upload up to 8 high-quality images of your painting. Images are stored securely on Cloudinary.</p>
+
+        <div id="upload-alert"></div>
+
+        <form id="upload-artwork-form" enctype="multipart/form-data">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label for="title">Artwork Title *</label>
+              <input type="text" id="title" name="title" required placeholder="e.g. Monsoon Evening on Brigade Road" />
+            </div>
+
+            <div class="form-group">
+              <label for="category">Category *</label>
+              <select id="category" name="category" required></select>
+            </div>
+
+            <div class="form-group">
+              <label for="creation_date">Creation Date</label>
+              <input type="date" id="creation_date" name="creation_date" />
+            </div>
+
+            <div class="form-group full">
+              <label for="description">Artwork Description *</label>
+              <textarea id="description" name="description" required placeholder="Describe medium, dimensions, inspiration, and story..."></textarea>
+            </div>
+
+            <div class="form-group">
+              <label><input type="checkbox" id="available_for_exhibition" name="available_for_exhibition" checked /> Available for Exhibition</label>
+            </div>
+
+            <div class="form-group">
+              <label><input type="checkbox" id="available_for_sale" name="available_for_sale" /> Available for Sale</label>
+            </div>
+
+            <div class="form-group full" id="price-group" style="display:none;">
+              <label for="price">Asking Price (USD)</label>
+              <input type="number" id="price" name="price" min="0" step="0.01" placeholder="e.g. 350.00" />
+            </div>
+
+            <div class="form-group full">
+              <label for="images">Painting Images (1 to 8 images) *</label>
+              <input type="file" id="images" name="images" accept="image/*" multiple required />
+              <div id="preview-grid" style="display:flex;gap:0.65rem;flex-wrap:wrap;margin-top:0.75rem;"></div>
+            </div>
+          </div>
+
+          <button type="submit" id="submit-btn" class="btn btn-primary" style="width:100%;">Upload Painting</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await Paintopia.renderNavbar();
+      Paintopia.renderFooter();
+      if (!user || user.role !== 'artist') {
+        window.location.href = '/login.html';
+        return;
+      }
+
+      Paintopia.populateCategorySelect(document.getElementById('category'), false);
+
+      const saleCheckbox = document.getElementById('available_for_sale');
+      const priceGroup = document.getElementById('price-group');
+      saleCheckbox.addEventListener('change', () => {
+        priceGroup.style.display = saleCheckbox.checked ? 'flex' : 'none';
+      });
+
+      const imagesInput = document.getElementById('images');
+      const previewGrid = document.getElementById('preview-grid');
+      imagesInput.addEventListener('change', () => {
+        previewGrid.innerHTML = '';
+        for (const file of imagesInput.files) {
+          const url = URL.createObjectURL(file);
+          const img = document.createElement('img');
+          img.src = url;
+          img.style.width = '90px';
+          img.style.height = '90px';
+          img.style.objectFit = 'cover';
+          img.style.borderRadius = '8px';
+          img.style.border = '1px solid var(--border)';
+          previewGrid.appendChild(img);
+        }
+      });
+
+      document.getElementById('upload-artwork-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const alertEl = document.getElementById('upload-alert');
+        const submitBtn = document.getElementById('submit-btn');
+        alertEl.innerHTML = '';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Uploading to Cloudinary...';
+
+        const fd = new FormData();
+        fd.append('title', document.getElementById('title').value);
+        fd.append('category', document.getElementById('category').value);
+        fd.append('creation_date', document.getElementById('creation_date').value);
+        fd.append('description', document.getElementById('description').value);
+        fd.append('available_for_exhibition', document.getElementById('available_for_exhibition').checked);
+        fd.append('available_for_sale', saleCheckbox.checked);
+        fd.append('price', document.getElementById('price').value);
+        for (const f of imagesInput.files) {
+          fd.append('images', f);
+        }
+
+        try {
+          await Paintopia.api('/api/artworks', { method: 'POST', body: fd });
+          Paintopia.showToast('Painting uploaded successfully!');
+          window.location.href = '/artist-dashboard.html';
+        } catch (err) {
+          alertEl.innerHTML = `<div class="alert alert-error">${Paintopia.escapeHtml(err.message)}</div>`;
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Upload Painting';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
